@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Check shell syntax
+        run: bash -n bootstrap.sh
+      - name: Install jj
+        run: cargo install --locked --version 0.42.0 jj-cli
+      - name: Bootstrap and initialize a fresh fixture
+        run: |
+          fixture="$RUNNER_TEMP/fixture"
+          bash bootstrap.sh "$fixture"
+          test -f "$fixture/story.md"
+          test -f "$fixture/notes.md"
+          if git -C "$fixture" rev-parse --git-dir >/dev/null 2>&1; then
+            echo "bootstrap target unexpectedly belongs to a git repository" >&2
+            exit 1
+          fi
+          git -C "$fixture" init -q
+          jj git init --colocate "$fixture"
+          test -d "$fixture/.git"
+          test -d "$fixture/.jj"
